@@ -1,0 +1,17 @@
+[city]
+name = "Bangkok"
+area_match = "Bangkok"      # matched against Air4Thai's English area name
+latitude = 13.75
+longitude = 100.53
+timezone = "Asia/Bangkok"
+
+[data]
+start_date = "2026-10-01"   # earliest history Air4Thai returned on 2026-12-24
+min_hours_per_day = 18      # a daily mean needs at least this many valid hours
+
+[backtest]
+first_origin = "2026-11-12"
+refit_every_days = 7
+
+[model]
+name = "ridge"              # model used for live forecasts: ridge or gbm

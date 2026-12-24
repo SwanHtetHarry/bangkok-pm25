@@ -1,0 +1,40 @@
+name: Nightly forecast
+on:
+  schedule:
+    - cron: "37 17 * * *"   # 00:37 in Bangkok, after the last hour of the day is reported
+  workflow_dispatch:
+permissions:
+  contents: write            # commits the new data
+concurrency:
+  group: nightly
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt
+      - name: Collect
+        run: |
+          python -m pm25 restore
+          python -m pm25 collect --days 14   # overlap repairs gaps left by failed nights
+          python -m pm25 export
+      - name: Forecast
+        run: |
+          python -m pm25 forecast
+          python -m pm25 export
+      - name: Score
+        run: python -m pm25 score
+      - name: Save data
+        if: ${{ !cancelled() }}     # keep collected readings even if forecasting failed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add archive
+          git diff --cached --quiet && exit 0
+          git commit -m "Data for $(TZ=Asia/Bangkok date +%F)"
+          git pull --rebase origin main
+          git push origin HEAD:main
