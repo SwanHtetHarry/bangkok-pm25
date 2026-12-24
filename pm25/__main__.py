@@ -1,13 +1,11 @@
-"""Commands: restore, collect, export, forecast, score, backtest."""
+"""Commands: restore, collect, export, forecast, score, page, backtest."""
 import argparse
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import pandas as pd
-from . import archive, backtest, collect, db, features, model
+from . import archive, backtest, collect, db, features, model, page
 from .config import CFG, LEADS, ROOT, WEATHER_VARS
-
-# A forecast counts only if issued within this many hours of the issue day ending.
-MAX_DELAY_HOURS = 6
+from .record import on_time
 
 
 def today():
@@ -64,18 +62,16 @@ def do_forecast(con):
     print(now.groupby("target_date")["pred"].agg(["mean", "min", "max", "size"]).round(1))
 
 
-def on_time(f):
-    """True for forecasts issued soon enough after the issue day to be fair."""
-    created = pd.to_datetime(f["created_at"], utc=True).dt.tz_convert(CFG["city"]["timezone"]).dt.tz_localize(None)
-    return created <= f["issue_date"] + pd.Timedelta(hours=24 + MAX_DELAY_HOURS)
-
-
 def do_restore(con):
     archive.restore(con)
 
 
 def do_export(con):
     archive.export(con)
+
+
+def do_page(con):
+    print("Wrote", page.build(con, today()))
 
 
 def do_score(con):
@@ -95,7 +91,7 @@ def do_score(con):
 
 def main():
     p = argparse.ArgumentParser(prog="python -m pm25", description=__doc__)
-    p.add_argument("command", choices=["restore", "collect", "export", "forecast", "score", "backtest"])
+    p.add_argument("command", choices=["restore", "collect", "export", "forecast", "score", "page", "backtest"])
     p.add_argument("--days", type=int, help="collect: only the last N days (default: full history)")
     a = p.parse_args()
     con = db.connect()

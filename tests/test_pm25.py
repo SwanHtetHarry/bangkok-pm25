@@ -1,10 +1,11 @@
+import json
 import ssl
 import numpy as np
 import pandas as pd
 import pytest
-from pm25 import archive, backtest, collect, db, features, model
-from pm25.__main__ import on_time
+from pm25 import archive, backtest, collect, db, features, model, page
 from pm25.config import WEATHER_VARS
+from pm25.record import on_time
 
 
 @pytest.fixture
@@ -109,3 +110,20 @@ def test_certificate_checks_stay_on():
 def test_database_folder_is_created(tmp_path):
     db.connect(tmp_path / "new" / "t.db").close()
     assert (tmp_path / "new" / "t.db").exists()
+
+
+def test_page_data_is_complete_and_safe(tmp_path):
+    con = db.connect(tmp_path / "p.db")
+    db.upsert(con, "stations", ("station_id", "name", "latitude", "longitude"), [("x", "</script><b>", 1, 1), ("y", "Y", 1, 1)])
+    hours = pd.date_range("2026-12-01", "2026-12-10 20:00", freq="h")
+    db.upsert(con, "observations", ("station_id", "ts", "pm25"), [("x", f"{h:%Y-%m-%d %H:%M}", 20.0) for h in hours])
+    db.publish(con, [("2026-12-08", "2026-12-09", 1, "x", "ridge", 25.0, 20.0, "2026-12-08T17:40:00+00:00")])
+    html = page.build(con, "2026-12-10", tmp_path / "site").read_text(encoding="utf-8")
+    con.close()
+    raw_json = html.split('id="data">')[1].split("</script>")[0]
+    data = json.loads(raw_json)
+    assert data["stations"][0]["name"] == "</script><b>"       # survived, and did not end the script
+    assert "2026-12-10" not in data["daily"]                    # today is incomplete
+    assert data["daily"]["2026-12-09"] == [20.0, None]
+    issue = data["issues"][0]
+    assert issue["onTime"] and issue["leads"]["1"] == [25.0, None] and issue["week"] == [20.0, None]

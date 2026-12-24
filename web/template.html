@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bangkok PM2.5 forecast</title>
+<meta name="description" content="Daily PM2.5 forecasts for Bangkok monitoring stations, with every past forecast scored against what was measured.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%23257de0'/></svg>">
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--border:rgba(11,11,11,.1);--s1:#257de0;--s2:#f47230;--warn:#fbb315;--good:#0aac23}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--border:rgba(255,255,255,.1);--s1:#338ced;--s2:#e76624}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:920px;margin:0 auto;padding:40px 20px 64px}
+h1{font-size:clamp(1.7rem,5vw,2.3rem);line-height:1.15;letter-spacing:-.02em;margin:0 0 8px}
+h2{font-size:1.25rem;line-height:1.3;margin:0 0 4px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:inherit;text-underline-offset:3px}
+.sub,.note{color:var(--ink2)}.note{font-size:.875rem}
+section{margin-top:44px}
+.filters{display:flex;flex-wrap:wrap;gap:12px 20px;margin:24px 0 16px}
+label{display:grid;gap:4px;font-size:.875rem;color:var(--ink2);min-width:0}
+select{font:inherit;font-size:1rem;color:var(--ink);background:var(--surface);border:1px solid var(--axis);border-radius:8px;padding:8px 10px;width:100%;max-width:min(420px,calc(100vw - 40px))}
+:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+.days{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--surface);border:1px solid var(--border);border-radius:12px}
+.day{padding:18px 20px}.day+.day{border-left:1px solid var(--grid)}
+.day b{display:block;font-size:2.4rem;font-weight:600;line-height:1.15;letter-spacing:-.02em}
+.day span{display:block;font-size:.875rem;color:var(--ink2)}
+.day .state{color:var(--ink);margin-top:6px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--good)}
+.over .dot{background:var(--warn);border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%);width:11px;height:10px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin-top:14px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:.875rem;color:var(--ink2);margin-bottom:6px}
+.key{display:inline-block;width:18px;height:2px;vertical-align:middle;margin-right:6px}
+.plot{position:relative}.plot svg{display:block;width:100%;touch-action:pan-y}
+svg text{fill:var(--ink2);font-size:12px}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--surface);border:1px solid var(--axis);border-radius:8px;padding:8px 10px;font-size:.8125rem;line-height:1.5;white-space:nowrap}
+.tip b{font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.9375rem}
+th,td{text-align:right;padding:8px 10px;border-bottom:1px solid var(--grid);font-variant-numeric:tabular-nums;white-space:nowrap}
+th{font-weight:500;color:var(--ink2);font-size:.875rem;white-space:normal;vertical-align:bottom;line-height:1.3}
+th:first-child,td:first-child{text-align:left;padding-left:0}td.best{font-weight:650}
+details{margin-top:12px}summary{cursor:pointer;font-size:.9375rem}
+.alert{border:1px solid var(--axis);border-left:4px solid var(--warn);border-radius:8px;background:var(--surface);padding:12px 14px;margin-top:20px}
+footer{margin-top:48px;padding-top:18px;border-top:1px solid var(--grid)}
+[hidden]{display:none!important}
+@media(max-width:560px){.day{padding:14px 12px}.day b{font-size:1.75rem}.day .state{font-size:.8125rem;white-space:nowrap}.day .dot{margin-right:4px}th,td{padding:8px 5px}table{font-size:.875rem}th{font-size:.8125rem}#log td:last-child{white-space:normal}.card{padding:12px}main{padding-top:28px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Bangkok PM2.5 forecast</h1>
+  <p class="sub">Fine-particle pollution for the next three days, published nightly. Every forecast stays on this page and is compared with what was measured.</p>
+</header>
+<div id="stale" class="alert" hidden>The latest forecast is out of date. The nightly update may have failed.</div>
+<div class="filters"><label>Station <select id="station"></select></label></div>
+<div class="days" id="days"></div>
+<p class="note" id="issued" style="margin-top:10px"></p>
+
+<section>
+  <h2>Last 30 days and the forecast</h2>
+  <p class="note">24-hour mean PM2.5, µg/m³</p>
+  <div class="card"><div class="legend"><span><i class="key" style="background:var(--s1)"></i>Measured</span><span><i class="key" style="background:var(--s2)"></i>Forecast</span></div>
+  <div class="plot" id="recent"></div></div>
+  <details><summary>Show as a table</summary><div class="scroll" id="recentTable"></div></details>
+</section>
+
+<section>
+  <h2>How accurate has it been?</h2>
+  <p>Average error of published forecasts, in µg/m³. Lower is better. The model is only useful if it beats two simple rules: “same as the issue day” and “average of the last 7 days”.</p>
+  <div id="scores"></div>
+  <p class="note" id="scoreNote" style="margin-top:10px"></p>
+</section>
+
+<section>
+  <h2>Every past forecast</h2>
+  <div class="filters" style="margin-top:12px"><label>Forecast made <select id="lead"><option value="1">1 day ahead</option><option value="2">2 days ahead</option><option value="3">3 days ahead</option></select></label></div>
+  <div class="card" id="trackCard"><div class="legend"><span><i class="key" style="background:var(--s1)"></i>Measured</span><span><i class="key" style="background:var(--s2)"></i>Forecast</span></div>
+  <div class="plot" id="track"></div></div>
+  <div class="scroll" id="log"></div>
+</section>
+
+<section>
+  <h2>How it works</h2>
+  <p>Each night a job collects hourly readings from Air4Thai and a weather forecast from Open-Meteo. A ridge regression model then predicts how far each station will move from its current level. Forecasts cannot be edited after they are saved. Any issued more than 6 hours after midnight is shown but not scored.</p>
+  <p>In a backtest over about 40 days, the model was not reliably better than the simple rules, and the 7-day average did better for 2 and 3 days ahead. The data starts in October 2026, so it covers one season only.</p>
+</section>
+<footer class="note">
+  <p>A student project by <a href="https://swanhtetharry.github.io/">Swan Htet</a>. <a href="https://github.com/SwanHtetHarry/bangkok-pm25">Code and data on GitHub</a>. Not for health decisions: see <a href="https://air4thai.pcd.go.th/">Air4Thai</a> for official readings.</p>
+  <p>Readings: Air4Thai, Pollution Control Department, Thailand. Weather: <a href="https://open-meteo.com/">Open-Meteo</a>, CC BY 4.0. <span id="built"></span></p>
+</footer>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent), LIMIT = 37.5, $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const add = (d, n) => { const x = new Date(d + 'T00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const fmt = (d, o = {day: 'numeric', month: 'short'}) => new Intl.DateTimeFormat('en-GB', {...o, timeZone: 'UTC'}).format(new Date(d + 'T00:00Z'));
+const local = t => new Intl.DateTimeFormat('en-GB', {dateStyle: 'medium', timeStyle: 'short', timeZone: D.timezone}).format(new Date(t));
+const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const num = v => v == null ? '–' : v.toFixed(1);
+const today = new Intl.DateTimeFormat('en-CA', {timeZone: D.timezone, year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
+let station = -1;                                   // -1 means every station
+const chosen = a => !a ? [] : station < 0 ? a : [a[station]];
+const level = a => mean(chosen(a).filter(v => v != null));
+
+function table(head, rows) {
+  const t = el('table'), h = t.createTHead().insertRow(), b = t.createTBody();
+  head.forEach(x => { const c = el('th', x); c.scope = 'col'; h.append(c); });
+  rows.forEach(r => { const tr = b.insertRow(); r.forEach(x => tr.append(typeof x === 'object' && x ? el('td', x.text, x.cls) : el('td', x))); });
+  return t;
+}
+
+// rows: [{date, m: measured, f: forecast}], one per day
+function chart(box, rows, name) {
+  box.replaceChildren();
+  const W = Math.max(box.clientWidth, 260), H = 260, L = 30, R = 14, T = 14, B = 26, NS = 'http://www.w3.org/2000/svg';
+  const top = Math.ceil(Math.max(LIMIT + 5, ...rows.flatMap(r => [r.m ?? 0, r.f ?? 0])) / 10) * 10, tick = top > 80 ? 20 : 10;
+  const x = i => rows.length < 2 ? (L + W - R) / 2 : L + i * (W - L - R) / (rows.length - 1), y = v => T + (1 - v / top) * (H - T - B);
+  const s = document.createElementNS(NS, 'svg');
+  const put = (tag, a, text) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (text != null) e.textContent = text; s.append(e); return e; };
+  s.setAttribute('viewBox', `0 0 ${W} ${H}`); s.setAttribute('height', H); s.setAttribute('role', 'img'); s.setAttribute('aria-label', name + '. Values are in the table below.'); s.setAttribute('tabindex', '0');
+  for (let v = 0; v <= top; v += tick) {
+    put('line', {x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: v ? 'var(--grid)' : 'var(--axis)'});
+    put('text', {x: L - 6, y: y(v) + 4, 'text-anchor': 'end'}, v);
+  }
+  const every = Math.ceil(rows.length / Math.max(2, Math.floor((W - L) / 70)));
+  rows.forEach((r, i) => { if ((rows.length - 1 - i) % every === 0) put('text', {x: x(i), y: H - 6, 'text-anchor': i === rows.length - 1 && rows.length > 1 ? 'end' : 'middle'}, fmt(r.date)); });
+  put('line', {x1: L, x2: W - R, y1: y(LIMIT), y2: y(LIMIT), stroke: 'var(--ink2)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4'});
+  for (const [k, c] of [['m', 'var(--s1)'], ['f', 'var(--s2)']]) {
+    let d = '', pen = false;
+    rows.forEach((r, i) => { if (r[k] == null) pen = false; else { d += `${pen ? 'L' : 'M'}${x(i)} ${y(r[k])}`; pen = true; } });
+    put('path', {d, fill: 'none', stroke: c, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'});
+    rows.forEach((r, i) => { if (r[k] != null && (rows.length <= 10 || k === 'f' && rows.filter(q => q.f != null).length <= 10)) put('circle', {cx: x(i), cy: y(r[k]), r: 4, fill: c, stroke: 'var(--surface)', 'stroke-width': 2}); });
+  }
+  put('text', {x: L + 4, y: y(LIMIT) - 6, style: 'paint-order:stroke;stroke:var(--surface);stroke-width:4px'}, 'Thai 24-hour limit 37.5');
+  const hair = put('line', {y1: T, y2: H - B, stroke: 'var(--axis)', visibility: 'hidden'}), tip = el('div', null, 'tip');
+  tip.hidden = true; box.append(s, tip);
+  let at = rows.length - 1;
+  const show = i => {
+    at = Math.min(rows.length - 1, Math.max(0, i)); const r = rows[at];
+    hair.setAttribute('x1', x(at)); hair.setAttribute('x2', x(at)); hair.setAttribute('visibility', 'visible');
+    tip.replaceChildren(el('div', fmt(r.date, {weekday: 'short', day: 'numeric', month: 'short'})));
+    for (const [k, c, n] of [['m', 'var(--s1)', 'measured'], ['f', 'var(--s2)', 'forecast']]) if (r[k] != null) {
+      const row = el('div'), key = el('i', null, 'key'); key.style.background = c; row.append(key, el('b', num(r[k])), ' ' + n); tip.append(row);
+    }
+    tip.append(el('div', 'Limit 37.5')); tip.hidden = false;
+    const w = tip.offsetWidth, px = x(at) * box.clientWidth / W;
+    tip.style.left = Math.max(0, px + 12 + w > box.clientWidth ? px - w - 12 : px + 12) + 'px';
+  };
+  const hide = () => { tip.hidden = true; hair.setAttribute('visibility', 'hidden'); };
+  const move = e => { const b = s.getBoundingClientRect(); show(Math.round(((e.clientX - b.left) * W / b.width - L) / (W - L - R) * (rows.length - 1))); };
+  s.addEventListener('pointermove', move); s.addEventListener('pointerdown', move);
+  s.addEventListener('pointerleave', hide); s.addEventListener('blur', hide); s.addEventListener('focus', () => show(at));
+  s.addEventListener('keydown', e => { const k = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (k) { e.preventDefault(); show(at + k); } });
+}
+
+// Matched values for the chosen stations: forecast, outcome and both simple rules must all exist.
+function pairs(issue, lead) {
+  const a = chosen(D.daily[add(issue.date, lead)]), f = chosen(issue.leads[lead]), s = chosen(issue.same), w = chosen(issue.week);
+  return a.map((v, i) => [f[i], v, s[i], w[i]]).filter(r => r.every(v => v != null));
+}
+
+function render() {
+  const last = D.issues.at(-1), who = station < 0 ? 'Average of all stations' : D.stations[station].name;
+  $('stale').hidden = !last || add(last.date, 1) >= today;
+  $('days').replaceChildren(...[1, 2, 3].map(n => {
+    const c = el('div', null, 'day'), v = last ? level(last.leads[n]) : null, d = last && add(last.date, n);
+    c.append(el('span', last ? d === today ? 'Today, ' + fmt(d) : fmt(d, {weekday: 'short', day: 'numeric', month: 'short'}) : 'No forecast'), el('b', num(v)), el('span', 'µg/m³'));
+    if (v != null) { const over = v > LIMIT, p = el('span', null, 'state' + (over ? ' over' : '')); p.append(el('i', null, 'dot'), over ? 'Above limit' : 'Within limit'); c.append(p); }
+    return c;
+  }));
+  $('issued').textContent = last ? `${who}. Issued ${local(last.created)}, Bangkok time, using readings up to the end of ${fmt(last.date)}. The Thai limit is 37.5 µg/m³ over 24 hours.` : 'No forecast has been published yet.';
+
+  const end = Object.keys(D.daily).at(-1), rows = [];
+  for (let i = 29; i >= 0; i--) rows.push({date: add(end, -i), m: level(D.daily[add(end, -i)]), f: null});
+  if (last) for (const n of [1, 2, 3]) {
+    const d = add(last.date, n), v = level(last.leads[n]), hit = rows.find(r => r.date === d);
+    if (hit) hit.f = v; else rows.push({date: d, m: null, f: v});
+  }
+  chart($('recent'), rows, 'Measured and forecast PM2.5 by day');
+  $('recentTable').replaceChildren(table(['Date', 'Measured', 'Forecast'], [...rows].reverse().map(r => [fmt(r.date), num(r.m), num(r.f)])));
+
+  const scored = [1, 2, 3].map(n => {
+    const days = D.issues.filter(i => i.onTime).map(i => pairs(i, n)).filter(p => p.length);
+    const err = k => mean(days.map(p => mean(p.map(r => Math.abs(r[k] - r[1])))));     // each day counts once
+    return {n, days: days.length, e: [err(0), err(2), err(3)]};
+  });
+  const most = Math.max(...scored.map(s => s.days));
+  $('scores').replaceChildren(most ? Object.assign(el('div', null, 'scroll'), {}) : el('p', 'No forecast has been scored yet. A score appears once a target day has been fully measured.', 'alert'));
+  if (most) $('scores').firstChild.append(table(['Days ahead', 'Model', 'Same as issue day', '7-day average', 'Days scored'],
+    scored.map(s => { const best = s.days ? Math.min(...s.e) : null; return [s.n, ...s.e.map(v => ({text: num(v), cls: v != null && v === best ? 'best' : ''})), s.days]; })));
+  $('scoreNote').textContent = most ? `${who}. The lowest error is in bold.` + (most < 30 ? ' With fewer than 30 days scored, differences may be chance.' : '') : '';
+
+  const n = +$('lead').value;
+  const log = D.issues.map(i => ({date: add(i.date, n), f: level(i.leads[n]), m: level(D.daily[add(i.date, n)]), i, p: pairs(i, n)}));
+  $('trackCard').hidden = !log.some(r => r.m != null);
+  if (!$('trackCard').hidden) {
+    const by = Object.fromEntries(log.map(r => [r.date, r])), from = log[0].date, t = [];
+    for (let d = from; d <= log.at(-1).date; d = add(d, 1)) t.push({date: d, m: level(D.daily[d]), f: by[d]?.f ?? null});
+    chart($('track'), t, 'Past forecasts and measured PM2.5 by day');
+  }
+  $('log').replaceChildren(table(['Target day', 'Forecast', 'Measured', 'Average error', 'Status'], log.reverse().map(r =>
+    [fmt(r.date, {day: 'numeric', month: 'short', year: 'numeric'}), num(r.f), num(r.m), r.p.length ? num(mean(r.p.map(q => Math.abs(q[0] - q[1])))) : '–', !r.i.onTime ? 'Issued late, not scored' : r.p.length ? 'Scored' : r.date >= today ? 'Waiting' : 'No reading'])));
+}
+
+const pick = $('station'); pick.append(new Option('All stations (average)', -1), ...D.stations.map((s, i) => new Option(s.name, i)));
+pick.onchange = () => { station = +pick.value; render(); };
+$('lead').onchange = render;
+$('built').textContent = 'Page updated ' + local(D.built) + ', Bangkok time.';
+let width = innerWidth, timer; addEventListener('resize', () => { if (innerWidth !== width) { width = innerWidth; clearTimeout(timer); timer = setTimeout(render, 120); } });
+render();
+</script>
+</body>
+</html>

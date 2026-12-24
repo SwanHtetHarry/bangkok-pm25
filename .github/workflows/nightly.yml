@@ -38,3 +38,12 @@ jobs:
           git commit -m "Data for $(TZ=Asia/Bangkok date +%F)"
           git pull --rebase origin main
           git push origin HEAD:main
+
+  page:
+    needs: forecast
+    if: ${{ !cancelled() }}     # still refresh the page if part of the job failed
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/page.yml

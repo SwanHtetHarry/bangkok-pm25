@@ -2,7 +2,7 @@
 
 Forecasts the 24-hour mean PM2.5 at Bangkok monitoring stations 1, 2 and 3 days ahead, and stores each forecast so it can be scored against what was measured.
 
-**Status:** milestone 2 of 6 (see [PLAN.md](PLAN.md)). A GitHub Actions job is scheduled for 00:37 Bangkok time each night. It collects new data, issues forecasts and commits both to `archive/`. There is no public page yet.
+**Status:** milestones 1, 2 and 4 of 6 done (see [PLAN.md](PLAN.md)). A GitHub Actions job is scheduled for 00:37 Bangkok time each night. It collects new data, issues forecasts and commits both to `archive/`. It then refreshes the [public page](https://swanhtetharry.github.io/bangkok-pm25/), which shows every past forecast and its error.
 
 ## Results so far
 
@@ -29,6 +29,7 @@ py -3.12 -m venv .venv
 .venv\Scripts\python -m pm25 backtest
 .venv\Scripts\python -m pm25 forecast
 .venv\Scripts\python -m pm25 score
+.venv\Scripts\python -m pm25 page               # writes site/index.html
 .venv\Scripts\python -m pytest
 ```
 
