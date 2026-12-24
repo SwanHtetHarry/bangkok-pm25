@@ -104,3 +104,8 @@ def test_certificate_checks_stay_on():
     s = collect.session()
     ctx = s.get_adapter(collect.HISTORY_URL).poolmanager.connection_pool_kw["ssl_context"]
     assert s.verify is True and ctx.check_hostname and ctx.verify_mode == ssl.CERT_REQUIRED
+
+
+def test_database_folder_is_created(tmp_path):
+    db.connect(tmp_path / "new" / "t.db").close()
+    assert (tmp_path / "new" / "t.db").exists()

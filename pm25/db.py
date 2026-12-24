@@ -1,5 +1,6 @@
 """SQLite storage. Published forecasts are insert-only, so the record cannot be rewritten."""
 import sqlite3
+from pathlib import Path
 from .config import DB_PATH, WEATHER_VARS
 
 SCHEMA = f"""
@@ -17,6 +18,7 @@ CREATE TABLE IF NOT EXISTS forecasts(
 
 
 def connect(path=DB_PATH):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)   # absent in a fresh clone
     con = sqlite3.connect(path)
     con.executescript(SCHEMA)
     return con
