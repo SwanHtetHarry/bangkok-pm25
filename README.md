@@ -2,7 +2,7 @@
 
 Forecasts the 24-hour mean PM2.5 at Bangkok monitoring stations 1, 2 and 3 days ahead, and stores each forecast so it can be scored against what was measured.
 
-**Status:** milestones 1, 2 and 4 of 6 done (see [PLAN.md](PLAN.md)). A GitHub Actions job is scheduled for 00:37 Bangkok time each night. It collects new data, issues forecasts and commits both to `archive/`. It then refreshes the [public page](https://swanhtetharry.github.io/bangkok-pm25/), which shows every past forecast and its error.
+**Status:** milestones 1, 2 and 4 of 6 done (see [PLAN.md](PLAN.md)). A GitHub Actions job starts hourly from 20:37 to 04:37 Bangkok time. The first run after midnight does the work and the others stop. It collects new data, issues forecasts and commits both to `archive/`. It then refreshes the [public page](https://swanhtetharry.github.io/bangkok-pm25/), which shows every past forecast and its error.
 
 ## Results so far
 
@@ -45,7 +45,7 @@ py -3.12 -m venv .venv
 - Air4Thai returned no data before October 2026, so nothing is known about other seasons.
 - One weather point represents the whole city, and boundary-layer height (important for haze) was missing from the archive.
 - Forecasts issued more than 6 hours after midnight are stored but not scored, because part of the target day is already known. This excludes the first batch, issued by hand on 24 December 2026.
-- GitHub can delay or skip scheduled runs. Each run fetches 14 days, so missed readings are recovered, but a missed forecast is not backfilled.
+- GitHub can delay or skip scheduled runs, so there are backup start times. These make a missed night less likely but cannot rule it out. Each run fetches 14 days, so missed readings are recovered, but a missed forecast is not backfilled.
 - Air4Thai's server sends the wrong intermediate certificate, so `pm25/certs/` supplies Let's Encrypt's published ones. Certificate checks stay on. If Air4Thai changes certificate provider, this file may need updating.
 
 ## Data sources

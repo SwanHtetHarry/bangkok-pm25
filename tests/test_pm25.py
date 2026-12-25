@@ -1,8 +1,10 @@
 import json
 import ssl
+from datetime import date
 import numpy as np
 import pandas as pd
 import pytest
+from pm25 import __main__ as main
 from pm25 import archive, backtest, collect, db, features, model, page
 from pm25.config import WEATHER_VARS
 from pm25.record import on_time
@@ -127,3 +129,18 @@ def test_page_data_is_complete_and_safe(tmp_path):
     assert data["daily"]["2026-12-09"] == [20.0, None]
     issue = data["issues"][0]
     assert issue["onTime"] and issue["leads"]["1"] == [25.0, None] and issue["week"] == [20.0, None]
+
+
+def _night(con, issue, stations, created):
+    db.publish(con, [(issue, "2026-12-26", 1, s, "ridge", 20.0, 21.0, created) for s in stations])
+
+
+def test_repeat_run_cannot_make_a_night_late(tmp_path, monkeypatch):
+    """A backup run after the cut-off must not add stations to a night that is already published."""
+    con = db.connect(tmp_path / "r.db")
+    _night(con, "2026-12-24", ["a"], "2026-12-24T17:20:00+00:00")
+    monkeypatch.setattr(main, "today", lambda: date(2026, 12, 25))
+    monkeypatch.setattr(main.features, "load", lambda con: pytest.fail("a repeat run must stop before forecasting"))
+    main.do_forecast(con)
+    assert con.execute("SELECT COUNT(*) FROM forecasts").fetchone()[0] == 1
+    con.close()

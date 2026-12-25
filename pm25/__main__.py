@@ -41,6 +41,10 @@ def do_backtest(con):
 
 def do_forecast(con):
     issue = pd.Timestamp(today() - timedelta(days=1))      # last complete day
+    # Never add to a published night: stations added after the cut-off would mark all of it as late.
+    if con.execute("SELECT 1 FROM forecasts WHERE issue_date = ? LIMIT 1", (str(issue.date()),)).fetchone():
+        print(f"The forecast issued after {issue.date()} is already published; nothing to do")
+        return
     obs, weather = features.load(con)
     obs = obs[obs["ts"] < issue + pd.Timedelta(days=1)]
     live = pd.DataFrame(collect.live_weather(collect.session(), str(issue.date() + timedelta(days=1)),

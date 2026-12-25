@@ -1,7 +1,10 @@
 name: Nightly forecast
 on:
   schedule:
-    - cron: "37 17 * * *"   # 00:37 in Bangkok, after the last hour of the day is reported
+    # Hourly from 20:37 to 04:37 in Bangkok. GitHub can start runs hours late, so there are backups.
+    # The first run after midnight makes the forecast. All others see it is done and stop.
+    # Evening runs only matter when GitHub delays them past midnight.
+    - cron: "37 13-21 * * *"
   workflow_dispatch:
 permissions:
   contents: write            # commits the new data
@@ -11,25 +14,38 @@ jobs:
   forecast:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      due: ${{ steps.check.outputs.due }}
     steps:
       - uses: actions/checkout@v4
         with: {ref: main}
+      - name: Check whether tonight's forecast is still needed
+        id: check
+        run: |
+          due=$(bash scripts/due.sh)
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then due=true; fi   # a manual run always refreshes
+          echo "due=$due" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v5
+        if: steps.check.outputs.due == 'true'
         with: {python-version: "3.12", cache: pip}
       - run: pip install -r requirements.txt
+        if: steps.check.outputs.due == 'true'
       - name: Collect
+        if: steps.check.outputs.due == 'true'
         run: |
           python -m pm25 restore
           python -m pm25 collect --days 14   # overlap repairs gaps left by failed nights
           python -m pm25 export
       - name: Forecast
+        if: steps.check.outputs.due == 'true'
         run: |
           python -m pm25 forecast
           python -m pm25 export
       - name: Score
+        if: steps.check.outputs.due == 'true'
         run: python -m pm25 score
       - name: Save data
-        if: ${{ !cancelled() }}     # keep collected readings even if forecasting failed
+        if: ${{ !cancelled() && steps.check.outputs.due == 'true' }}     # keep collected readings even if forecasting failed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -41,7 +57,7 @@ jobs:
 
   page:
     needs: forecast
-    if: ${{ !cancelled() }}     # still refresh the page if part of the job failed
+    if: ${{ !cancelled() && needs.forecast.outputs.due == 'true' }}     # still refresh the page if part of the job failed
     permissions:
       contents: read
       pages: write
